@@ -1,0 +1,44 @@
+name: Send staged TCK LINE cards
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify links or send to LINE
+        type: choice
+        options: [verify, send]
+        default: verify
+      edition:
+        description: Edition date YYYY-MM-DD
+        required: true
+      stage_run:
+        description: Run ID from the private stage workflow
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: tck-line-staged-sender
+  cancel-in-progress: false
+jobs:
+  send:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - name: Check cards or send to original group
+        env:
+          MODE: ${{ inputs.mode }}
+          EDITION: ${{ inputs.edition }}
+          STAGE_RUN: ${{ inputs.stage_run }}
+          TCK_CARD_ORIGIN: https://tck-line-cards.tckuo1988.workers.dev
+          CARD_SIGNING_KEY: ${{ secrets.CARD_SIGNING_KEY }}
+          PYTHONPATH: .github/tck-line
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_GROUP_ID: ${{ secrets.LINE_GROUP_ID }}
+        run: |
+          batches="$(mktemp -d)"
+          python .github/tck-line/card_links.py links "$batches" "$EDITION" "$STAGE_RUN"
+          python .github/tck-line/send.py "$batches" --date "$EDITION" "--$MODE"
