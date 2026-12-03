@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import subprocess
 from datetime import date
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -44,15 +45,17 @@ def main():
                 parts = urlsplit(url)
                 if parts.scheme != 'https' or not parts.hostname or parts.hostname.endswith('.invalid') or parts.username:
                     parser.error('正式發送須使用 LINE 可存取的 HTTPS 圖片網址')
-                try:
-                    with urlopen(Request(url), timeout=15) as response:
-                        media_type = response.headers.get_content_type()
-                        if urlsplit(response.geturl()).scheme != 'https' or media_type not in ('image/png', 'image/jpeg'):
-                            parser.error('圖卡網址須以 HTTPS 回傳 PNG 或 JPEG')
-                        if len(response.read(size_limit + 1)) > size_limit:
-                            parser.error('圖卡超過 LINE 圖片大小限制')
-                except (URLError, TimeoutError):
-                    parser.error('有圖卡無法從 HTTPS 讀取，請確認圖檔部署狀態')
+                result = subprocess.run(
+                    ['curl', '--silent', '--show-error', '--max-time', '15', '--max-filesize',
+                     str(size_limit), '--proto', '=https', '--config', '-', '--output', os.devnull,
+                     '--write-out', '%{http_code} %{content_type}'],
+                    input=f'url = "{url}"\n', text=True, capture_output=True,
+                )
+                status, _, content_type = result.stdout.partition(' ')
+                if result.returncode or status != '200':
+                    parser.error(f'圖卡無法讀取（HTTP {status or "未知"}）')
+                if content_type.split(';', 1)[0] not in ('image/png', 'image/jpeg'):
+                    parser.error('圖卡網址須回傳 PNG 或 JPEG')
                 checked_urls.add(url)
 
     if args.verify:
