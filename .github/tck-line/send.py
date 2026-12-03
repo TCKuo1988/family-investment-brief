@@ -53,7 +53,19 @@ def main():
                 )
                 status, _, content_type = result.stdout.partition(' ')
                 if result.returncode or status != '200':
-                    parser.error(f'圖卡無法讀取（HTTP {status or "未知"}）')
+                    if args.verify:
+                        unsigned = url.split('?', 1)[0]
+                        for label, candidate in (
+                            ('未簽署', unsigned),
+                            ('以測試簽章簽署', url.rsplit('=', 1)[0] + '=' + '0' * 64),
+                        ):
+                            probe = subprocess.run(
+                                ['curl', '--silent', '--max-time', '12', '--config', '-',
+                                 '--output', os.devnull, '--write-out', '%{http_code} %{size_download}'],
+                                input=f'url = "{candidate}"\n', text=True, capture_output=True,
+                            )
+                            print(f'{label}：{probe.stdout}')
+                    parser.error(f'圖卡無法讀取（HTTP {status or "未知"}，Content-Type {content_type or "空"}）')
                 if content_type.split(';', 1)[0] not in ('image/png', 'image/jpeg'):
                     parser.error('圖卡網址須回傳 PNG 或 JPEG')
                 checked_urls.add(url)

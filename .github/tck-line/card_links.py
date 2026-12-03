@@ -24,7 +24,7 @@ def main():
     if (parts.scheme != 'https' or not parts.hostname or not parts.hostname.endswith('.workers.dev')
             or parts.username or parts.path or parts.query or parts.fragment):
         parser.error('TCK_CARD_ORIGIN 必須是 HTTPS workers.dev 網址')
-    expires = int(time.time()) + 86400
+    expires = int(time.time()) + 23 * 3600
     urls = []
     for index in range(1, 7):
         name = f'{index:02d}.png'
@@ -37,7 +37,9 @@ def main():
                 if response.status != 204:
                     parser.exit(1, f'圖卡 {index} 上傳失敗\n')
         else:
-            key = os.environ['CARD_SIGNING_KEY'].encode()
+            key = os.environ['CARD_SIGNING_KEY'].strip().encode()
+            if not key:
+                parser.error('原專案缺少 CARD_SIGNING_KEY')
             signature = hmac.new(key, f'{path}\n{expires}'.encode(), hashlib.sha256).hexdigest()
             urls.append(f'{origin}{path}?expires={expires}&signature={signature}')
     if urls:
